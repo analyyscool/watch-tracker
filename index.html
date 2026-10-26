@@ -7061,8 +7061,11 @@
         // setting these — fall back to the cumulative episode count rather
         // than rendering "Enull".
         const seasonEp = show.seasonEpisode ?? show.currentEpisode;
-        const epLabel = show.totalSeasons > 1
-          ? `S${show.currentSeason ?? '?'} · E${seasonEp}`
+        // Only show the season when it's known — the stepper stores a
+        // cumulative episode count, so with no current_season a "S?" prefix
+        // is noise and the bare running count is the honest label.
+        const epLabel = show.totalSeasons > 1 && show.currentSeason != null
+          ? `S${show.currentSeason} · E${seasonEp}`
           : `E${seasonEp}`;
         const card = document.createElement('div');
         const isPinned = pinned.includes(show.id);
@@ -7121,8 +7124,8 @@
         // setting these — fall back to the cumulative episode count rather
         // than rendering "Enull".
         const seasonEp = show.seasonEpisode ?? show.currentEpisode;
-        const epLabel = show.totalSeasons > 1
-          ? `S${show.currentSeason ?? '?'} · E${seasonEp}`
+        const epLabel = show.totalSeasons > 1 && show.currentSeason != null
+          ? `S${show.currentSeason} · E${seasonEp}`
           : `E${seasonEp}`;
         const card = document.createElement('div');
         card.className = 'card';
