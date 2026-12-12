@@ -151,6 +151,29 @@ violation rather than silently updating just that field. Always send
 `{"id": "...", "title": "...", "category": "...", "scope": "...", <changed
 fields>}`.
 
+## List statuses: trial and on hold
+
+Besides `watching`/`watchlist` (shows) and `reading`/`plan_to_read`/`completed`
+(written_media), rows can now be `trial` or `on_hold`. Both are values of the
+Postgres enums `list_status` and `written_media_status` (added by
+`supabase/migration-lifecycle-states.sql`, which must be run once in the
+Supabase SQL editor), plus a nullable `trial_limit` integer column on both
+tables.
+
+- `trial`: shows in the Watching/Reading grid with a "Trial N/limit" badge.
+  `trial_limit` is the **absolute** episode/chapter/page at which the decision
+  popup opens (progress at start + the chosen length), not a count of
+  episodes watched since starting. Only write `trial_limit` on a trial (or to
+  null it); other writes must not send the column, so they keep working on a
+  database that hasn't had the migration yet.
+- `on_hold`: shown in an "On hold" section; progress stays on the row. Its
+  cards offer Resume (back to `watching`/`reading`) and Remove. Active and
+  trial cards offer Hold and "Move back" (to `watchlist`/`plan_to_read`).
+  None of these touch progress fields.
+- Calendar and chapter checks include `trial`, exclude `on_hold`. Stats count
+  episodes/chapters/pages already made on `on_hold`/`trial` rows toward the
+  volume totals, but keep them out of the completed/in-progress bars.
+
 ## Bumping episode progress and marking shows finished
 
 Progress bumps and marking shows finished are handled in-page now (episode stepper / Mark Finished button) — no longer Claude-mediated.

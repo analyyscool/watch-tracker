@@ -1872,6 +1872,64 @@
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
   }
+
+  #start-modal-limit {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    padding: 0.3rem 0.4rem;
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  .trial-badge {
+    font-size: 0.55rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent2);
+    border: 1px solid var(--accent2);
+    border-radius: 999px;
+    padding: 0.1rem 0.5rem;
+    white-space: nowrap;
+  }
+
+  /* Split bars (Stats category/genre/studio): completed first, then
+     in-progress as a flat, lighter segment, so a bar never reads as "all
+     finished" when part of it is still being watched/read. */
+  .bar-row-track.split { display: flex; }
+  .bar-row-fill.in-progress { background: var(--accent2); opacity: 0.4; }
+  .bar-row-count.split { width: 3.4rem; }
+  .bar-legend { font-size: 0.58rem; color: var(--muted); margin: -0.4rem 0 0.8rem; display: flex; gap: 1rem; }
+  .bar-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 0.35rem; vertical-align: baseline; background: var(--accent2); }
+  .bar-legend i.in-progress { opacity: 0.4; }
+
+  /* ── Phones and small tablets ──
+     Cards carry up to six controls now (step, Mark Finished, Hold, Move back,
+     Decide now, Remove) next to a poster, so the row has to wrap instead of
+     pushing the page wider than the screen. */
+  @media (max-width: 720px) {
+    /* The tab bars are wider than a phone: scroll them sideways inside their
+       own strip instead of widening the whole page (Stats sat off-screen). */
+    .tabs { justify-content: flex-start; justify-content: safe center; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs .tab-btn { flex: 0 0 auto; white-space: nowrap; }
+    #top-tabs { gap: 1.1rem; }
+    .sub-tabs { max-width: 100%; box-sizing: border-box; }
+    .card-top { flex-wrap: wrap; padding: 1.25rem 0.9rem 0.6rem; gap: 0.5rem 0.75rem; }
+    .card-title { min-width: 0; overflow-wrap: anywhere; }
+    .card-right { flex-wrap: wrap; gap: 0.4rem 0.6rem; flex-shrink: 1; }
+    .progress-controls { flex-wrap: wrap; gap: 0.4rem; padding: 0.5rem 0.9rem 1rem; }
+    .progress-controls .btn { padding: 0.35rem 0.6rem; font-size: 0.58rem; }
+    .progress-controls .progress-step, .progress-controls .chapter-step { min-width: 2rem; min-height: 2rem; }
+    .mark-finished-btn { margin-left: 0; }
+    .page-input, .total-pages-input { width: 3.6rem; }
+    .modal-actions { flex-wrap: wrap; }
+    .modal-actions .btn { flex: 1 1 8rem; }
+    .bar-row-label { width: 88px; }
+    .bar-row-count.split { width: 2.8rem; }
+    .stats-grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  }
 </style>
 </head>
 <body>
@@ -1979,6 +2037,9 @@
       <select class="sf-select" id="completed-studio"><option value="">Studio: All</option></select>
     </div>
     <div id="completed"></div>
+
+    <div class="section-divider" id="on-hold-divider" style="display:none"><span>on hold</span></div>
+    <div id="on-hold"></div>
   </div>
 
   <div id="view-movie-watchlist" style="display:none">
@@ -2074,6 +2135,9 @@
 
     <div class="section-divider" id="reading-completed-divider" style="display:none"><span>completed</span></div>
     <div id="reading-completed"></div>
+
+    <div class="section-divider" id="reading-on-hold-divider" style="display:none"><span>on hold</span></div>
+    <div id="reading-on-hold"></div>
 
     <div class="section-divider"><span>to read</span></div>
     <div class="tag-filter-bar" id="to-read-tag-filter"></div>
@@ -2264,7 +2328,12 @@
       <select id="add-show-movie-status">
         <option id="add-show-movie-status-active" value="watched">Watched</option>
         <option value="watchlist">Want to watch</option>
+        <option id="add-show-status-trial" value="trial">Watching, as a trial</option>
       </select>
+    </div>
+    <div class="add-form-field" id="add-show-trial-field" style="display:none">
+      <label for="add-show-trial-length">Trial length (episodes to try first)</label>
+      <input type="number" id="add-show-trial-length" min="1" value="3">
     </div>
     <div class="add-form-field" id="add-show-runtime-field" style="display:none">
       <label for="add-show-runtime">Runtime (minutes)</label>
@@ -2353,6 +2422,15 @@
       <label for="add-reading-image-url">Image URL</label>
       <input type="text" id="add-reading-image-url" placeholder="Optional — auto-filled by Find Cover above, or paste your own link">
     </div>
+    <div class="add-form-row">
+      <div class="add-form-field">
+        <label for="add-reading-trial" style="display:flex; align-items:center; gap:0.5rem"><input type="checkbox" id="add-reading-trial"> Start as a trial</label>
+      </div>
+      <div class="add-form-field" id="add-reading-trial-field" style="display:none">
+        <label for="add-reading-trial-length" id="add-reading-trial-label">Trial length (chapters)</label>
+        <input type="number" id="add-reading-trial-length" min="1" value="3">
+      </div>
+    </div>
     <p id="add-reading-error" class="form-error" style="display:none"></p>
     <div class="modal-actions">
       <button class="btn" id="add-reading-cancel">Cancel</button>
@@ -2380,6 +2458,37 @@
     <div class="modal-actions">
       <button class="btn" id="finish-modal-skip">Skip</button>
       <button class="btn btn-primary" id="finish-modal-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="start-modal">
+  <div class="modal">
+    <h2 id="start-modal-title">Start</h2>
+    <p class="form-hint" id="start-modal-hint" style="margin-bottom:0.9rem"></p>
+    <div id="start-modal-trial-row" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:1.1rem; font-size:0.7rem; color:var(--muted)">
+      <span>Trial length</span>
+      <input type="number" id="start-modal-limit" min="1" style="width:4.5rem">
+      <span id="start-modal-unit"></span>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="start-modal-cancel">Cancel</button>
+      <button class="btn" id="start-modal-trial">Start as trial</button>
+      <button class="btn btn-primary" id="start-modal-go">Start</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="trial-modal">
+  <div class="modal" style="position:relative">
+    <button class="modal-x-close" id="trial-modal-x" aria-label="Decide later">&times;</button>
+    <h2 id="trial-modal-title">Trial</h2>
+    <p class="form-hint" id="trial-modal-hint" style="margin-bottom:1rem"></p>
+    <div style="display:flex; flex-direction:column; gap:0.5rem">
+      <button class="btn btn-primary" id="trial-keep">Keep watching</button>
+      <button class="btn" id="trial-hold">Put on hold</button>
+      <button class="btn" id="trial-drop">Drop (back to list)</button>
+      <button class="btn" id="trial-reject">Not for me</button>
     </div>
   </div>
 </div>
@@ -2557,7 +2666,7 @@
       totalEpisodes: s.total_episodes, totalSeasons: s.total_seasons,
       currentEpisode: s.current_episode, seasonEpisode: s.season_episode,
       currentSeason: s.current_season, runtimeMinutes: s.runtime_minutes,
-      listStatus: s.list_status, inTierPool: s.in_tier_pool, pinned: s.pinned,
+      listStatus: s.list_status, trialLimit: s.trial_limit, inTierPool: s.in_tier_pool, pinned: s.pinned,
       tags: s.tags, lastUpdated: s.last_updated, tier: s.tier, rank: s.rank,
       rating: currentProfile ? s.ratings.find(r => r.user_id === currentProfile.id)?.rating ?? null : null,
       note: currentProfile ? s.ratings.find(r => r.user_id === currentProfile.id)?.note ?? null : null,
@@ -2585,7 +2694,7 @@
       totalChapters: m.total_chapters, currentChapter: m.current_chapter,
       totalVolumes: m.total_volumes, currentVolume: m.current_volume,
       totalPages: m.total_pages, currentPage: m.current_page,
-      listStatus: m.list_status, pinned: m.pinned, tags: m.tags, lastUpdated: m.last_updated,
+      listStatus: m.list_status, trialLimit: m.trial_limit, pinned: m.pinned, tags: m.tags, lastUpdated: m.last_updated,
       chapterSyncedFromAnime: m.chapter_synced_from_anime, seriesStatus: m.series_status,
       rating: currentProfile ? m.ratings.find(r => r.user_id === currentProfile.id)?.rating ?? null : null,
       note: currentProfile ? m.ratings.find(r => r.user_id === currentProfile.id)?.note ?? null : null,
@@ -2788,6 +2897,32 @@
     return title.replace(/\s*\(\s*(fan cut|recut)[^)]*\)\s*/gi, ' ').replace(/\s+/g, ' ').trim();
   }
 
+  // AniList's `search:` is a fuzzy text match, so a short tracked title like
+  // "Kingdom" also returns anything with that word anywhere in its name
+  // (confirmed live: "The Seven Knights of the Marronnier Kingdom" got
+  // calendar entries under the tracked show "Kingdom"). A real sequel/season
+  // entry starts with the same words as the tracked title ("Kingdom 6th
+  // Season", "The Apothecary Diaries Season 3"), so a candidate must start
+  // with the tracked title's first words -- up to two, since longer prefixes
+  // break on subtitle/romaji differences -- in either its english or romaji
+  // title. Leading articles are ignored on both sides. A tracked title of
+  // 3+ words is distinctive enough that "every word appears, in any order"
+  // also counts (AniList titles the same JoJo part "STEEL BALL RUN JoJo's
+  // Bizarre Adventure 4th - 6th STAGE", reordering the tracked title).
+  function isRelatedAnimeTitle(trackedTitle, candidate) {
+    const words = t => (t || '').toLowerCase().replace(/×/g, 'x').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+      .split(' ').filter(Boolean);
+    const dropArticle = ws => (ws.length > 1 && ['the', 'a', 'an'].includes(ws[0]) ? ws.slice(1) : ws);
+    const tracked = dropArticle(words(trackedTitle));
+    const wanted = tracked.slice(0, 2);
+    if (!wanted.length) return false;
+    return [candidate.title?.english, candidate.title?.romaji].some(t => {
+      const ws = dropArticle(words(t));
+      if (wanted.every((w, i) => ws[i] === w)) return true;
+      return tracked.length >= 3 && tracked.every(w => ws.includes(w));
+    });
+  }
+
   // A candidate's dedup identity is its own normalized title PLUS its
   // known PREQUEL/SEQUEL relation titles (see RELATION_FIELDS/
   // extractRelatedTitles, added to every candidate-listing AniList
@@ -2971,6 +3106,7 @@
     const { error } = await supabase.from('shows').update({ pinned: !current }).eq('id', id).eq('scope', activeScope);
     if (checkWriteError(error)) return;
     invalidateShowsCache();
+    releaseHeldOrder('watching'); // a pin change legitimately re-orders
     loadShows();
   }
 
@@ -2988,10 +3124,20 @@
   // further until total_episodes is next manually raised.
   const EVERGREEN_SHOW_IDS = new Set(['one-piece']);
 
+  // Ids of the cards currently on screen in a grid, top to bottom, read from
+  // the controls each card carries (see holdOrder).
+  function renderedCardIds(gridSelector) {
+    return [...document.querySelectorAll(`${gridSelector} .card`)]
+      .map(c => c.querySelector('[data-id]')?.dataset.id)
+      .filter(Boolean);
+  }
+
   async function bumpProgress(id, delta) {
     const rows = await fetchShows(activeScope);
     const show = rows.find(s => s.id === id);
     if (!show || !canWriteScope(activeScope)) return;
+    holdOrder('watching', renderedCardIds('#grid'));
+    const prevEpisode = show.currentEpisode;
     const newEpisode = Math.max(0, Math.min(show.totalEpisodes, show.currentEpisode + delta));
     // The "completed" section is derived from currentEpisode >= totalEpisodes
     // (see loadShows), so stepping the last episode via + finishes the show
@@ -3003,12 +3149,15 @@
       current_episode: newEpisode,
       season_episode: newEpisode, // seasons collapse to a single running total in this simplified control; per-season tracking still works via Task 8's Add Show flow setting initial values
       ...(justFinished ? { in_tier_pool: true } : {}),
+      // Finishing a trial outright settles it: it becomes a normal show.
+      ...(justFinished && show.listStatus === 'trial' ? { list_status: 'watching', trial_limit: null } : {}),
       last_updated: new Date().toISOString().slice(0, 10),
     }).eq('id', id).eq('scope', activeScope);
     if (checkWriteError(error)) return;
     invalidateShowsCache();
     loadShows();
     if (justFinished) openFinishModal(id, show.title, 'show', show.rating || 0);
+    else if (reachedTrialLimit(show, prevEpisode, newEpisode)) openTrialDecisionModal('show', id);
   }
 
   async function markFinished(id) {
@@ -3020,12 +3169,319 @@
       season_episode: show.totalEpisodes,
       current_season: show.totalSeasons,
       in_tier_pool: true,
+      ...(show.listStatus === 'trial' ? { list_status: 'watching', trial_limit: null } : {}),
       last_updated: new Date().toISOString().slice(0, 10),
     }).eq('id', id).eq('scope', activeScope);
     if (checkWriteError(error)) return;
     invalidateShowsCache();
     loadShows();
     openFinishModal(id, show.title, 'show', show.rating || 0);
+  }
+
+  // ── Lifecycle moves: Move back to list / Put on hold / Resume ──
+  // One status change on the existing row -- progress lives on the row
+  // already, so none of these touch episode/chapter/page fields. Shared by
+  // shows (`watchlist`/`watching`, composite id+scope key) and written media
+  // (`plan_to_read`/`reading`, uuid key).
+  const LIFECYCLE = {
+    show: {
+      table: 'shows', listStatus: 'watchlist', activeStatus: 'watching', listName: 'watchlist',
+      fetch: () => fetchShows(activeScope), invalidate: () => invalidateShowsCache(), reload: () => loadShows(),
+    },
+    media: {
+      table: 'written_media', listStatus: 'plan_to_read', activeStatus: 'reading', listName: 'to-read list',
+      fetch: () => fetchWrittenMedia(activeScope), invalidate: () => invalidateWrittenMediaCache(), reload: () => loadReading(),
+    },
+  };
+
+  function hasProgress(kind, item) {
+    if (kind === 'show') return (item.currentEpisode || 0) > 0;
+    return item.category === 'book' ? (item.currentPage || 0) > 0 : (item.currentChapter || 0) > 0;
+  }
+
+  function progressSummary(kind, item) {
+    if (kind === 'show') return `E${item.currentEpisode || 0}/${item.totalEpisodes ?? '?'}`;
+    if (item.category === 'book') return `${item.currentPage || 0}${item.totalPages ? '/' + item.totalPages : ''}p`;
+    return `Ch ${item.currentChapter || 0}${item.totalChapters ? '/' + item.totalChapters : ''}`;
+  }
+
+  // Clears trial_limit only on a row that has one, so moves of ordinary rows
+  // never send a column the database might not have yet.
+  function clearTrialLimit(item) { return item.trialLimit != null ? { trial_limit: null } : {}; }
+
+  // Writes list_status (+ any extra fields) for one row. Leaves progress
+  // alone; clears the pin because a pin only means something while active.
+  async function setLifecycleStatus(kind, id, status, extra = {}) {
+    const cfg = LIFECYCLE[kind];
+    if (!canWriteScope(activeScope)) return false;
+    const fields = { list_status: status, pinned: false, last_updated: new Date().toISOString().slice(0, 10), ...extra };
+    let q = supabase.from(cfg.table).update(fields).eq('id', id);
+    if (kind === 'show') q = q.eq('scope', activeScope);
+    const { error } = await q;
+    if (checkWriteError(error)) return false;
+    cfg.invalidate();
+    releaseHeldOrder();
+    cfg.reload();
+    return true;
+  }
+
+  // Undo for an accidental "start": back to the watchlist / to-read list with
+  // progress kept. Asks first only when there's progress worth losing track of.
+  async function moveToList(kind, id, { ask = true } = {}) {
+    const cfg = LIFECYCLE[kind];
+    const item = (await cfg.fetch()).find(r => r.id === id);
+    if (!item) return false;
+    if (ask && hasProgress(kind, item) &&
+        !confirm(`Move "${item.title}" back to the ${cfg.listName}? Your progress (${progressSummary(kind, item)}) is kept.`)) return false;
+    const ok = await setLifecycleStatus(kind, id, cfg.listStatus, clearTrialLimit(item));
+    if (ok) showToast(`Moved "${item.title}" back to the ${cfg.listName}`);
+    return ok;
+  }
+
+  async function putOnHold(kind, id) {
+    const item = (await LIFECYCLE[kind].fetch()).find(r => r.id === id);
+    if (!item) return false;
+    const ok = await setLifecycleStatus(kind, id, 'on_hold', clearTrialLimit(item));
+    if (ok) showToast(`Put "${item.title}" on hold at ${progressSummary(kind, item)}`);
+    return ok;
+  }
+
+  async function resumeFromHold(kind, id) {
+    const item = (await LIFECYCLE[kind].fetch()).find(r => r.id === id);
+    if (!item) return false;
+    const ok = await setLifecycleStatus(kind, id, LIFECYCLE[kind].activeStatus);
+    if (ok) showToast(`Resumed "${item.title}" at ${progressSummary(kind, item)}`);
+    return ok;
+  }
+
+  // Shared "on hold" section renderer (Watching and Reading tabs). Cards show
+  // where you left off plus Resume / Remove.
+  function renderOnHoldSection(kind, items, containerId, dividerId) {
+    const el = document.getElementById(containerId);
+    const divider = document.getElementById(dividerId);
+    el.innerHTML = '';
+    divider.style.display = items.length ? '' : 'none';
+    const writable = canWriteScope(activeScope);
+    [...items].sort((a, b) => (b.lastUpdated || '').localeCompare(a.lastUpdated || '')).forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const art = kind === 'show' ? item.posterUrl : item.coverUrl;
+      const removeBtn = kind === 'show'
+        ? `<button class="btn watching-remove-btn" data-id="${item.id}" data-title="${escapeHTML(item.title)}">Remove</button>`
+        : `<button class="btn reading-remove-btn" data-id="${item.id}" data-title="${escapeHTML(item.title)}">Remove</button>`;
+      card.innerHTML = `
+        ${art ? `<img class="card-poster" src="${art}" alt="" onerror="this.remove()">` : ''}
+        <div class="card-body">
+          <div class="card-top">
+            <div class="card-title">${escapeHTML(item.title)}</div>
+            <div class="card-right"><span class="card-meta">on hold</span><span class="card-pct">${escapeHTML(progressSummary(kind, item))}</span></div>
+          </div>
+          <div class="card-stats"><span class="stat">${timeAgo(item.lastUpdated)}</span></div>
+          ${writable ? `<div class="progress-controls">
+            <button class="btn resume-btn" data-lifecycle="${kind}" data-id="${item.id}">Resume</button>
+            ${removeBtn}
+          </div>` : ''}
+        </div>
+      `;
+      el.appendChild(card);
+    });
+  }
+
+  // ── Start (optionally as a trial) ──
+  // A trial is "try the first few, then decide": list_status 'trial' plus
+  // trial_limit, the ABSOLUTE progress (episode/chapter/page) at which the
+  // decision popup fires. Absolute, so an item that already has progress
+  // (moved back to the list earlier) trials its *next* N, not "immediately".
+  // Default length: 3 episodes/chapters; books ~10% of the pages (1-50).
+  function defaultTrialLimit(item) {
+    if (item.category === 'book') {
+      return item.totalPages ? Math.max(1, Math.min(50, Math.round(item.totalPages * 0.1))) : 20;
+    }
+    return 3;
+  }
+
+  // Where this item's progress counter starts, how far it can go, and the
+  // unit name -- the three things a trial needs to know, per kind.
+  function trialShape(kind, item) {
+    if (kind === 'show') return { baseline: item.currentEpisode || 0, total: item.totalEpisodes || null, unit: 'episodes' };
+    if (item.category === 'book') return { baseline: item.currentPage || 0, total: item.totalPages || null, unit: 'pages' };
+    return { baseline: item.currentChapter || 0, total: item.totalChapters || null, unit: 'chapters' };
+  }
+
+  // Absolute trial_limit for "try n more", clamped to leave something after
+  // the trial; null when there's no room for one (e.g. a 1-episode item).
+  function trialLimitFor(kind, item, n) {
+    const { baseline, total } = trialShape(kind, item);
+    const limit = baseline + Math.max(1, n);
+    if (total == null) return limit;
+    return total - 1 > baseline ? Math.min(limit, total - 1) : null;
+  }
+
+  async function startItem(kind, item, { trial = false, n = null } = {}) {
+    if (!canWriteScope(activeScope)) return false;
+    const cfg = LIFECYCLE[kind];
+    const limit = trial ? trialLimitFor(kind, item, n ?? defaultTrialLimit(item)) : null;
+    if (trial && limit == null) return false;
+    const fields = { list_status: trial ? 'trial' : cfg.activeStatus, last_updated: new Date().toISOString().slice(0, 10) };
+    // Only a trial writes trial_limit, so a plain start doesn't depend on
+    // that column existing (see supabase/migration-lifecycle-states.sql).
+    if (trial) fields.trial_limit = limit;
+    if (kind === 'show' && item.currentEpisode == null) {
+      // A row that already has progress (e.g. bumped here via "Add to
+      // Watchlist" on a season notice, or moved back) keeps it; only a
+      // never-started row initializes these.
+      Object.assign(fields, { current_episode: 0, season_episode: 0, current_season: 1 });
+    }
+    let q = supabase.from(cfg.table).update(fields).eq('id', item.id);
+    if (kind === 'show') q = q.eq('scope', activeScope);
+    const { error } = await q;
+    if (checkWriteError(error)) return false;
+    cfg.invalidate();
+    releaseHeldOrder(kind === 'show' ? 'watching' : 'reading');
+    showToast(trial ? `Started "${item.title}" as a trial` : `Started "${item.title}"`);
+    cfg.reload();
+    return true;
+  }
+
+  let startModalState = null; // { kind, item }
+  function openStartModal(kind, item) {
+    const { baseline, total, unit } = trialShape(kind, item);
+    startModalState = { kind, item };
+    document.getElementById('start-modal-title').textContent = item.title;
+    const canTrial = trialLimitFor(kind, item, 1) != null;
+    document.getElementById('start-modal-hint').textContent = baseline > 0
+      ? `Picks up where you left off (${progressSummary(kind, item)}).`
+      : 'Start it straight away, or try the first few before committing.';
+    document.getElementById('start-modal-trial-row').style.display = canTrial ? 'flex' : 'none';
+    document.getElementById('start-modal-trial').style.display = canTrial ? '' : 'none';
+    document.getElementById('start-modal-limit').value = defaultTrialLimit(item);
+    document.getElementById('start-modal-unit').textContent = baseline > 0 ? `more ${unit}` : unit;
+    document.getElementById('start-modal-go').textContent = kind === 'show' ? 'Start watching' : 'Start reading';
+    document.getElementById('start-modal').classList.add('open');
+  }
+  // `result` only matters for askStartMode's promise (null = cancelled).
+  function closeStartModal(result = null) {
+    document.getElementById('start-modal').classList.remove('open');
+    const s = startModalState;
+    startModalState = null;
+    if (s?.resolve) s.resolve(result);
+  }
+
+  // Same dialog for an item that isn't a row yet (a recommendation being
+  // started straight away): resolves { trial, n } or null if cancelled.
+  function askStartMode({ title, unit, defaultN }) {
+    return new Promise(resolve => {
+      if (startModalState) closeStartModal();
+      startModalState = { resolve };
+      document.getElementById('start-modal-title').textContent = title;
+      document.getElementById('start-modal-hint').textContent = 'Start it straight away, or try the first few before committing.';
+      document.getElementById('start-modal-trial-row').style.display = 'flex';
+      document.getElementById('start-modal-trial').style.display = '';
+      document.getElementById('start-modal-limit').value = defaultN;
+      document.getElementById('start-modal-unit').textContent = unit;
+      document.getElementById('start-modal-go').textContent = 'Start';
+      document.getElementById('start-modal').classList.add('open');
+    });
+  }
+  document.getElementById('start-modal-cancel').addEventListener('click', () => closeStartModal());
+  document.getElementById('start-modal').addEventListener('click', e => { if (e.target === e.currentTarget) closeStartModal(); });
+  document.getElementById('start-modal-go').addEventListener('click', async () => {
+    const s = startModalState; if (!s) return;
+    if (s.resolve) { closeStartModal({ trial: false }); return; }
+    closeStartModal();
+    await startItem(s.kind, s.item);
+  });
+  document.getElementById('start-modal-trial').addEventListener('click', async () => {
+    const s = startModalState; if (!s) return;
+    const n = parseInt(document.getElementById('start-modal-limit').value, 10);
+    const chosen = Number.isFinite(n) && n > 0 ? n : null;
+    if (s.resolve) { closeStartModal({ trial: true, n: chosen }); return; }
+    closeStartModal();
+    await startItem(s.kind, s.item, { trial: true, n: chosen });
+  });
+
+  // ── Trial: badge, decision popup, outcomes ──
+  function trialBadgeHTML(kind, item) {
+    if (item.listStatus !== 'trial' || item.trialLimit == null) return '';
+    return `<span class="trial-badge" title="Trial: decide at ${item.trialLimit}">Trial ${trialShape(kind, item).baseline}/${item.trialLimit}</span>`;
+  }
+  function decideNowButtonHTML(kind, item) {
+    return item.listStatus === 'trial'
+      ? `<button class="btn decide-btn" data-lifecycle="${kind}" data-id="${item.id}">Decide now</button>` : '';
+  }
+
+  // Did a forward step just reach a trial's limit? Stepping back, or an
+  // item that isn't a trial, never opens the popup; dismissing it leaves the
+  // item a trial, so the next forward step at/after the limit asks again.
+  function reachedTrialLimit(item, prevProgress, newProgress) {
+    return item.listStatus === 'trial' && item.trialLimit != null && newProgress > prevProgress && newProgress >= item.trialLimit;
+  }
+
+  let trialModalState = null; // { kind, id }
+  async function openTrialDecisionModal(kind, id) {
+    const item = (await LIFECYCLE[kind].fetch()).find(r => r.id === id);
+    if (!item || item.listStatus !== 'trial') return;
+    trialModalState = { kind, id };
+    const { unit } = trialShape(kind, item);
+    document.getElementById('trial-modal-title').textContent = item.title;
+    document.getElementById('trial-modal-hint').textContent =
+      `Trial: you're at ${progressSummary(kind, item)} (${unit}). What now?`;
+    document.getElementById('trial-keep').textContent = kind === 'show' ? 'Keep watching' : 'Keep reading';
+    document.getElementById('trial-modal').classList.add('open');
+  }
+  function closeTrialModal() {
+    document.getElementById('trial-modal').classList.remove('open');
+    trialModalState = null;
+  }
+  async function keepTrial(kind, id) {
+    const item = (await LIFECYCLE[kind].fetch()).find(r => r.id === id);
+    if (!item) return false;
+    // Keep any pin the trial had; setLifecycleStatus clears it by default.
+    const ok = await setLifecycleStatus(kind, id, LIFECYCLE[kind].activeStatus, { trial_limit: null, pinned: !!item.pinned });
+    if (ok) showToast(`Keeping "${item.title}"`);
+    return ok;
+  }
+  // "Not for me": removes the row after a confirm -- unlike Drop, nothing is
+  // kept, since a rejected trial has no history worth tracking.
+  async function rejectTrial(kind, id) {
+    const cfg = LIFECYCLE[kind];
+    const item = (await cfg.fetch()).find(r => r.id === id);
+    if (!item || !canWriteScope(activeScope)) return false;
+    if (!confirm(`Remove "${item.title}" from your list entirely?`)) return false;
+    let q = supabase.from(cfg.table).delete().eq('id', id);
+    if (kind === 'show') q = q.eq('scope', activeScope);
+    const { error } = await q;
+    if (checkWriteError(error)) return false;
+    cfg.invalidate();
+    releaseHeldOrder();
+    showToast(`Removed "${item.title}"`);
+    cfg.reload();
+    return true;
+  }
+  async function runTrialChoice(choice) {
+    const s = trialModalState; if (!s) return;
+    closeTrialModal();
+    if (choice === 'keep') await keepTrial(s.kind, s.id);
+    else if (choice === 'hold') await putOnHold(s.kind, s.id);
+    else if (choice === 'drop') await moveToList(s.kind, s.id, { ask: false });
+    else await rejectTrial(s.kind, s.id);
+  }
+  document.getElementById('trial-keep').addEventListener('click', () => runTrialChoice('keep'));
+  document.getElementById('trial-hold').addEventListener('click', () => runTrialChoice('hold'));
+  document.getElementById('trial-drop').addEventListener('click', () => runTrialChoice('drop'));
+  document.getElementById('trial-reject').addEventListener('click', () => runTrialChoice('reject'));
+  document.getElementById('trial-modal-x').addEventListener('click', closeTrialModal);
+  document.getElementById('trial-modal').addEventListener('click', e => { if (e.target === e.currentTarget) closeTrialModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (trialModalState) closeTrialModal();
+    if (startModalState) closeStartModal();
+  });
+
+  // Buttons shared by every active Watching/Reading card.
+  function lifecycleButtonsHTML(kind, id) {
+    return `<button class="btn hold-btn" data-lifecycle="${kind}" data-id="${id}" title="Park it, keeping your progress">Hold</button>
+            <button class="btn move-back-btn" data-lifecycle="${kind}" data-id="${id}" title="Back to the list, keeping your progress">Move back</button>`;
   }
 
   // Movie-watchlist equivalent of markFinished() — no episode fields to
@@ -3047,6 +3503,15 @@
   }
 
   document.body.addEventListener('click', e => {
+    const lifecycleBtn = e.target.closest('.move-back-btn, .hold-btn, .resume-btn, .decide-btn');
+    if (lifecycleBtn) {
+      const { lifecycle: kind, id } = lifecycleBtn.dataset;
+      if (lifecycleBtn.classList.contains('decide-btn')) openTrialDecisionModal(kind, id);
+      else if (lifecycleBtn.classList.contains('move-back-btn')) moveToList(kind, id);
+      else if (lifecycleBtn.classList.contains('hold-btn')) putOnHold(kind, id);
+      else resumeFromHold(kind, id);
+      return;
+    }
     const stepBtn = e.target.closest('.progress-step');
     if (stepBtn) { bumpProgress(stepBtn.dataset.id, parseInt(stepBtn.dataset.delta, 10)); return; }
     const finBtn = e.target.closest('.mark-finished-btn[data-id]');
@@ -3578,23 +4043,11 @@
         <span class="watchlist-cta">→ start</span>
         <span class="watchlist-remove" title="Remove from watchlist">✕</span>
       `;
-      el.addEventListener('click', async () => {
+      // Opens the start dialog (start now, or as a trial) -- see startItem,
+      // which keeps any existing progress instead of zeroing it.
+      el.addEventListener('click', () => {
         if (!canWriteScope(activeScope)) return;
-        // A row that already has progress (e.g. bumped here via "Add to
-        // Watchlist" on a season notice, rather than added fresh) keeps
-        // that progress instead of being zeroed out — only a genuinely
-        // never-started row initializes these fields.
-        const update = { list_status: 'watching', last_updated: new Date().toISOString().slice(0, 10) };
-        if (item.currentEpisode == null) {
-          update.current_episode = 0;
-          update.season_episode = 0;
-          update.current_season = 1;
-        }
-        const { error } = await supabase.from('shows').update(update).eq('id', item.id).eq('scope', activeScope);
-        if (checkWriteError(error)) return;
-        invalidateShowsCache();
-        showToast(`Started "${item.title}"`);
-        loadShows();
+        openStartModal('show', item);
       });
       el.querySelector('.watchlist-remove').addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -3712,12 +4165,9 @@
       const row = document.createElement('div');
       row.className = 'watchlist-item';
       row.innerHTML = `<span class="watchlist-name">${escapeHTML(item.title)}</span>${matchBadgeHTML(item)}<span class="watchlist-cta">→ start</span><span class="watchlist-remove" title="Remove from to-read">✕</span>`;
-      row.addEventListener('click', async () => {
+      row.addEventListener('click', () => {
         if (!canWriteScope(activeScope)) return;
-        const { error } = await supabase.from('written_media').update({ list_status: 'reading' }).eq('id', item.id);
-        if (checkWriteError(error)) return;
-        invalidateWrittenMediaCache();
-        loadReading();
+        openStartModal('media', item);
       });
       row.querySelector('.watchlist-remove').addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -3837,6 +4287,7 @@
       document.querySelectorAll('.reading-category-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       activeReadingCategory = btn.dataset.category;
+      releaseHeldOrder('reading');
       document.getElementById('to-read-add-category').value = activeReadingCategory;
       loadReading();
     });
@@ -3848,6 +4299,7 @@
     try { return JSON.parse(localStorage.getItem(`sf:${section}`) || '{}'); } catch { return {}; }
   }
   function setSF(section, patch) {
+    releaseHeldOrder(section); // a sort/filter change is a deliberate re-order
     localStorage.setItem(`sf:${section}`, JSON.stringify({ ...getSF(section), ...patch }));
   }
 
@@ -3863,6 +4315,29 @@
       (!genre || (s.genres || []).includes(genre)) &&
       (!studio || s.studio === studio)
     );
+  }
+
+  // Sorting by remaining-% (or last-updated) re-orders a card the moment its
+  // progress changes, so a card jumped under the cursor mid-way through
+  // clicking "+" a few times and the next click landed on a different show.
+  // A bump snapshots the currently rendered order; re-renders triggered by
+  // further bumps reuse it until the user does something that legitimately
+  // re-sorts the list (tab/list/sort/filter change, or an item leaving it).
+  const heldOrder = { watching: null, reading: null };
+  function holdOrder(key, ids) { heldOrder[key] = ids; }
+  function releaseHeldOrder(key) {
+    if (key) heldOrder[key] = null;
+    else { heldOrder.watching = null; heldOrder.reading = null; }
+  }
+  // Held ids lead in their held order; ids not in the snapshot (new to the
+  // list) keep their sorted position after them; vanished ids are skipped.
+  function applyHeldOrder(key, list) {
+    const held = heldOrder[key];
+    if (!held) return list;
+    const byId = new Map(list.map(x => [x.id, x]));
+    const lead = held.filter(id => byId.has(id)).map(id => byId.get(id));
+    const heldSet = new Set(held);
+    return [...lead, ...list.filter(x => !heldSet.has(x.id))];
   }
 
   // Sorts non-pinned shows only — pinned shows are handled separately in
@@ -4168,7 +4643,29 @@
   // || 1) + 1` formula always said "Season 2" regardless of how deep
   // the walk actually went, mislabeling it. Defaults to 2 for the
   // Jikan/western fallback paths, which only ever check one hop ahead.
-  function buildSeasonNotice(show, sequelTitle, sequelEpisodes, announced, seasonNumber = 2, status = null, sequelFormat = null, sequelPosterUrl = null) {
+  // "Jan 10, 2027" from AniList's { year, month, day }, or null unless the
+  // date is complete -- a year-only "announced for 2027" isn't a premiere
+  // date (same rule as the Calendar's date-only fallback). UTC on purpose:
+  // AniList stores plain calendar dates, no timezone to shift.
+  function formatPremiereDate(d) {
+    if (!d?.year || !d?.month || !d?.day) return null;
+    return new Date(Date.UTC(d.year, d.month - 1, d.day))
+      .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  }
+
+  function buildSeasonNotice(show, sequelTitle, sequelEpisodes, announced, seasonNumber = 2, status = null, sequelFormat = null, sequelPosterUrl = null, sequelStartDate = null) {
+    // A not-yet-released sequel can still have a confirmed premiere date
+    // (confirmed live: The Fable 2nd Season -> 2027-01-10, SAKAMOTO DAYS
+    // Season 2 -> 2027-01-19, both with a full airing schedule, were shown
+    // as "no air date yet" because only the episode count was checked).
+    const premiere = formatPremiereDate(sequelStartDate);
+    // AniList counts a "Part 2" cour as its own entry, so the chain position
+    // can disagree with the title ("SAKAMOTO DAYS Season 2" sitting at chain
+    // position 3). The card is titled with the sequel's own name, so when
+    // that name carries a season number the text uses it; the stored
+    // newSeasonCount below still follows the chain position.
+    const titledSeason = (String(sequelTitle).match(/\bseason\s*(\d+)|\b(\d+)(?:st|nd|rd|th)\s+season/i) || []).slice(1).find(Boolean);
+    const shownSeason = titledSeason ? Number(titledSeason) : seasonNumber;
     // `announced` (see checkAnimeSequel) now covers two distinct real
     // states -- genuinely NOT_YET_RELEASED (no air date) and RELEASING
     // (airing right now, but AniList hasn't published a final episode
@@ -4215,15 +4712,15 @@
       // and this text is just the supporting detail line.
       text: isMovie
         ? (announced
-          ? `Not released yet (no date announced)`
+          ? (premiere ? `Not released yet — premieres ${premiere}` : `Not released yet (no date announced)`)
           : `Not in your library yet — add it as its own entry`)
         : announced
         ? (airingNow
-          ? `Season ${seasonNumber} now airing — episode count not known yet, can't track progress until it's scheduled`
-          : `Season ${seasonNumber} announced — no air date yet`)
+          ? `Season ${shownSeason} now airing — episode count not known yet, can't track progress until it's scheduled`
+          : (premiere ? `Season ${shownSeason} announced — premieres ${premiere}` : `Season ${shownSeason} announced — no air date yet`))
         : airingNow
-        ? `Season ${seasonNumber} now airing — ${sequelEpisodes} episodes scheduled`
-        : `Season ${seasonNumber} is out`,
+        ? `Season ${shownSeason} now airing — ${sequelEpisodes} episodes scheduled`
+        : `Season ${shownSeason} is out`,
       showId: show.id,
       showTitle: show.title,
       sequelTitle,
@@ -4326,16 +4823,16 @@
             edges {
               relationType
               node {
-                id title { romaji english } format episodes status coverImage { large }
+                id title { romaji english } format episodes status startDate { year month day } coverImage { large }
                 relations {
                   edges {
                     relationType
                     node {
-                      id title { romaji english } format episodes status coverImage { large }
+                      id title { romaji english } format episodes status startDate { year month day } coverImage { large }
                       relations {
                         edges {
                           relationType
-                          node { id title { romaji english } format episodes status coverImage { large } }
+                          node { id title { romaji english } format episodes status startDate { year month day } coverImage { large } }
                         }
                       }
                     }
@@ -4463,7 +4960,7 @@
         const pick = pending.find(n => n.status === 'RELEASING') || pending[0];
         if (!pick) return null;
         const eps = pick.status === 'RELEASING' ? (pick.episodes ?? await fetchScheduledEpisodeCount(pick.id)) : null;
-        return buildSeasonNotice(show, pick.title.english || pick.title.romaji, eps, eps == null, 2, pick.status, pick.format, pick.coverImage?.large || null);
+        return buildSeasonNotice(show, pick.title.english || pick.title.romaji, eps, eps == null, 2, pick.status, pick.format, pick.coverImage?.large || null, pick.startDate);
       }
       let cumulative = anchor.episodes || 0;
       let node = anchor;
@@ -4509,7 +5006,7 @@
           // unwatched. See buildSeasonNotice's text for the two different
           // messages this now produces.
           const announced = nextEpisodes == null || notFullyOutYet;
-          return buildSeasonNotice(show, next.title.english || next.title.romaji, nextEpisodes, announced, seasonNumber, next.status, next.format, next.coverImage?.large || null);
+          return buildSeasonNotice(show, next.title.english || next.title.romaji, nextEpisodes, announced, seasonNumber, next.status, next.format, next.coverImage?.large || null, next.startDate);
         }
         cumulative += nextEpisodes;
         node = next;
@@ -4743,7 +5240,10 @@
       if (!res.ok || json.errors) throw new Error(`AniList error ${res.status}`);
       const byDate = json?.data?.byDate?.media || [];
       const byPopularity = json?.data?.byPopularity?.media || [];
-      const combined = [...byDate, ...byPopularity];
+      const searchTitle = stripEditionSuffixForSearch(title);
+      // See isRelatedAnimeTitle: drop fuzzy-search hits that aren't actually
+      // this franchise (and byDate[0], used as a last resort below, follows).
+      const combined = [...byDate, ...byPopularity].filter(m => isRelatedAnimeTitle(searchTitle, m));
       const releasing = combined.find(m => m.status === 'RELEASING' && (m.format === 'TV' || m.format === 'MOVIE') && m.nextAiringEpisode);
       // START_DATE_DESC ranks a further-out, date-unconfirmed entry (e.g.
       // a "Part 2" announced only as "2027", day unset) ABOVE a nearer,
@@ -4768,7 +5268,7 @@
       // whose only schedulable next entry actually is a movie.
       const scheduled = combined.find(m => m.format !== 'MOVIE' && m.nextAiringEpisode && (m.airingSchedule?.nodes || []).length)
         || combined.find(m => m.nextAiringEpisode && (m.airingSchedule?.nodes || []).length);
-      const best = releasing || scheduled || byDate[0];
+      const best = releasing || scheduled || combined.find(m => byDate.includes(m));
       const nodes = best?.airingSchedule?.nodes || [];
       // Carries the ACTUALLY-matched entry's own title (e.g. "...Season
       // 4") alongside each episode -- since this can resolve to a
@@ -4929,7 +5429,7 @@
     // started) but airing right now, and knowing that is exactly the kind
     // of thing worth surfacing (matches movies below, which already
     // include watchlist entries for their release date).
-    const activeCandidates = rows.filter(s => (s.category === 'anime' || s.category === 'western') && (s.listStatus === 'watching' || s.listStatus === 'watchlist'));
+    const activeCandidates = rows.filter(s => (s.category === 'anime' || s.category === 'western') && (s.listStatus === 'watching' || s.listStatus === 'trial' || s.listStatus === 'watchlist'));
     // A FINISHED show that gets revived later should still show up here --
     // but re-checking the viewer's entire completed backlog every refresh
     // would turn an already-15-20s check into minutes for a real library.
@@ -4944,7 +5444,7 @@
     ]);
     const revivedCandidates = rows.filter(s =>
       (s.category === 'anime' || s.category === 'western') &&
-      s.listStatus !== 'watching' && s.listStatus !== 'watchlist' &&
+      s.listStatus !== 'watching' && s.listStatus !== 'trial' && s.listStatus !== 'watchlist' && s.listStatus !== 'on_hold' &&
       noticeShowIds.has(s.id)
     );
     const airingCandidates = [...activeCandidates, ...revivedCandidates];
@@ -5069,6 +5569,7 @@
 
   let calendarViewDate = new Date();
   let calendarEntriesCache = [];
+  let calendarEntriesScope = null; // which list calendarEntriesCache belongs to
   // Re-added after initially removing it -- with several weekly-airing
   // shows now tracked (One Piece et al. contribute a fresh entry every
   // single week), a fixed 7-day window fills up fast, and paging forward
@@ -5222,12 +5723,27 @@
       // loading. The upcoming list gets an explicit "Loading…" placeholder
       // for the same reason, since an empty list looks identical to "you
       // have nothing upcoming" otherwise.
+      if (calendarEntriesScope !== scopeAtStart) calendarEntriesCache = [];
       renderCalendarGrid(calendarEntriesCache);
-      document.getElementById('calendar-upcoming-list').innerHTML = `<p style="font-size:0.7rem; color:var(--muted)">Loading…</p>`;
+      // Last known entries (even past the refresh interval) paint straight
+      // away -- a refresh can take 15-20s of AniList calls, and waiting on
+      // it with a blank "Loading…" list made every visit feel slow. The
+      // result below replaces them in place once it lands.
+      const prior = calendarEntriesCache.length ? null : await getCalendarCache(scopeAtStart);
+      if (scopeAtStart !== activeScope) return;
+      if (prior?.entries?.length) calendarEntriesCache = prior.entries;
+      if (calendarEntriesCache.length) {
+        calendarEntriesScope = scopeAtStart;
+        renderCalendarGrid(calendarEntriesCache);
+        renderCalendarUpcomingList(calendarEntriesCache);
+      } else {
+        document.getElementById('calendar-upcoming-list').innerHTML = `<p style="font-size:0.7rem; color:var(--muted)">Loading…</p>`;
+      }
 
       const { entries, stale } = await loadCalendarEntries(scopeAtStart, { force });
       if (scopeAtStart !== activeScope) return; // list switched mid-load; the finally block re-runs for the new one
       calendarEntriesCache = entries;
+      calendarEntriesScope = scopeAtStart;
       if (stale) {
         staleNote.style.display = '';
         staleNote.textContent = "Couldn't refresh — showing last known upcoming dates.";
@@ -6997,7 +7513,10 @@
     const watchingSF = getSF('watching');
     const completedSF = getSF('completed');
 
-    const allActive = watching.filter(s => EVERGREEN_SHOW_IDS.has(s.id) || s.currentEpisode < s.totalEpisodes);
+    // Trials sit in the same grid as regular in-progress shows (badged), and
+    // never fall into Completed -- their limit is always short of the total.
+    const trials = rows.filter(s => s.listStatus === 'trial' && s.category !== 'movie');
+    const allActive = [...watching.filter(s => EVERGREEN_SHOW_IDS.has(s.id) || s.currentEpisode < s.totalEpisodes), ...trials];
     populateFilterSelect(document.getElementById('watching-genre'), allActive.flatMap(s => s.genres || []), 'Genre', watchingSF.genre);
     populateFilterSelect(document.getElementById('watching-studio'), allActive.map(s => s.studio), 'Studio', watchingSF.studio);
     // 'pinned' was a since-removed duplicate of 'pct' (pinning itself is
@@ -7011,7 +7530,7 @@
       .sort((a, b) => pinned.indexOf(a.id) - pinned.indexOf(b.id));
     let nonPinnedActive = allActive.filter(s => !pinned.includes(s.id));
     nonPinnedActive = applyFilter(nonPinnedActive, watchingSF.genre, watchingSF.studio);
-    nonPinnedActive = sortActive(nonPinnedActive, watchingSort);
+    nonPinnedActive = applyHeldOrder('watching', sortActive(nonPinnedActive, watchingSort));
     const active = [...pinnedActive, ...nonPinnedActive];
 
     const allCompleted = watching.filter(s => !EVERGREEN_SHOW_IDS.has(s.id) && s.currentEpisode >= s.totalEpisodes);
@@ -7075,6 +7594,8 @@
             <span class="progress-value">${show.currentEpisode}/${show.totalEpisodes}</span>
             <button class="btn progress-step" data-id="${show.id}" data-delta="1">+</button>
             ${EVERGREEN_SHOW_IDS.has(show.id) ? '' : `<button class="btn mark-finished-btn" data-id="${show.id}">Mark Finished</button>`}
+            ${decideNowButtonHTML('show', show)}
+            ${lifecycleButtonsHTML('show', show.id)}
             <button class="btn watching-remove-btn" data-id="${show.id}" data-title="${escapeHTML(show.title)}">Remove</button>
           </div>` : '';
         card.className = 'card' + (isPinned ? ' pinned' : '');
@@ -7090,6 +7611,7 @@
                     <circle cx="12" cy="10" r="3"></circle>
                   </svg>
                 </button>
+                ${trialBadgeHTML('show', show)}
                 <span class="card-meta">${epLabel}</span>
                 <span class="card-pct">${pct}%</span>
               </div>
@@ -7154,6 +7676,7 @@
       });
     }
 
+    renderOnHoldSection('show', rows.filter(s => s.listStatus === 'on_hold' && s.category !== 'movie'), 'on-hold', 'on-hold-divider');
     renderWatchlist(filteredWatchlist);
   }
 
@@ -7789,7 +8312,7 @@
     // closes for finished shows via inTierPool.
     const candidates = rows.filter(m =>
       (m.category === 'manga' || m.category === 'manhwa') && m.totalChapters &&
-      (m.listStatus === 'reading' || (m.listStatus === 'completed' && ['ongoing', 'hiatus'].includes(m.seriesStatus)))
+      (m.listStatus === 'reading' || m.listStatus === 'trial' || (m.listStatus === 'completed' && ['ongoing', 'hiatus'].includes(m.seriesStatus)))
     );
     if (!candidates.length) return;
 
@@ -7988,7 +8511,7 @@
     const rows = await fetchWrittenMedia(scope);
     const candidates = rows.filter(m =>
       (m.category === 'manga' || m.category === 'manhwa') &&
-      (m.listStatus === 'reading' || m.listStatus === 'completed')
+      (m.listStatus === 'reading' || m.listStatus === 'trial' || m.listStatus === 'completed')
     );
     if (!candidates.length) return;
 
@@ -8063,7 +8586,8 @@
     const allRows = await fetchWrittenMedia(scopeAtStart);
     if (scopeAtStart !== activeScope) return; // list switched while loading
     const rows = allRows.filter(m => m.category === activeReadingCategory);
-    const reading = rows.filter(m => m.listStatus === 'reading');
+    // Trials render in the same grid as regular reads (badged).
+    const reading = rows.filter(m => m.listStatus === 'reading' || m.listStatus === 'trial');
     const completed = rows.filter(m => m.listStatus === 'completed');
     const toRead = rows.filter(m => m.listStatus === 'plan_to_read');
     const pinned = reading.filter(m => m.pinned).map(m => m.id);
@@ -8080,7 +8604,7 @@
     const pinnedReading = reading.filter(m => m.pinned);
     let nonPinnedReading = reading.filter(m => !m.pinned);
     nonPinnedReading = applyReadingFilter(nonPinnedReading, readingSF.genre, null);
-    nonPinnedReading = sortReading(nonPinnedReading, readingSort);
+    nonPinnedReading = applyHeldOrder('reading', sortReading(nonPinnedReading, readingSort));
     const orderedReading = [...pinnedReading, ...nonPinnedReading];
 
     const readingCountEl = document.getElementById('reading-count');
@@ -8106,6 +8630,8 @@
                    <input type="number" class="total-pages-input" data-id="${m.id}" min="1" value="${m.totalPages || ''}" placeholder="?" title="Total pages — editable since different print editions vary">
                    <span class="progress-value">p</span>
                    <button class="btn mark-finished-btn" data-media-id="${m.id}">Mark Finished</button>
+                   ${decideNowButtonHTML('media', m)}
+                   ${lifecycleButtonsHTML('media', m.id)}
                    <button class="btn reading-remove-btn" data-id="${m.id}" data-title="${escapeHTML(m.title)}">Remove</button>
                  </div>`
               : `<div class="progress-controls">
@@ -8113,6 +8639,8 @@
                    <span class="progress-value">${m.totalVolumes ? `Vol ${m.currentVolume || 0}/${m.totalVolumes} · ` : ''}Ch ${m.currentChapter || 0}${m.totalChapters ? '/' + m.totalChapters : ''}</span>
                    <button class="btn chapter-step" data-id="${m.id}" data-delta="1">+</button>
                    ${isOngoingSeries(m) ? '' : `<button class="btn mark-finished-btn" data-media-id="${m.id}">Mark Finished</button>`}
+                   ${decideNowButtonHTML('media', m)}
+                   ${lifecycleButtonsHTML('media', m.id)}
                    <button class="btn reading-remove-btn" data-id="${m.id}" data-title="${escapeHTML(m.title)}">Remove</button>
                  </div>`)
           : '';
@@ -8131,6 +8659,7 @@
                     <circle cx="12" cy="10" r="3"></circle>
                   </svg>
                 </button>
+                ${trialBadgeHTML('media', m)}
                 <span class="card-meta">${m.category}</span>
                 ${seriesStatusBadge(m)}
                 <span class="card-pct">${progressPct(m)}%</span>
@@ -8181,6 +8710,8 @@
       });
     }
 
+    renderOnHoldSection('media', rows.filter(m => m.listStatus === 'on_hold'), 'reading-on-hold', 'reading-on-hold-divider');
+
     document.getElementById('to-read-add').style.display = canWriteScope(activeScope) ? '' : 'none';
     const toReadActiveTags = [...document.querySelectorAll('#to-read-tag-filter .tag-pill.active')].map(btn => btn.dataset.tag);
     renderToReadTagFilter(toRead, toReadActiveTags);
@@ -8201,7 +8732,7 @@
     const m = rows.find(r => r.id === id);
     if (!m) return;
     const current = !!m.pinned;
-    const reading = rows.filter(r => r.listStatus === 'reading');
+    const reading = rows.filter(r => r.listStatus === 'reading' || r.listStatus === 'trial');
     if (!current && reading.filter(r => r.pinned).length >= MAX_PINNED) {
       showToast(`Max ${MAX_PINNED} pinned — unpin one first`);
       return;
@@ -8209,6 +8740,7 @@
     const { error } = await supabase.from('written_media').update({ pinned: !current }).eq('id', id);
     if (checkWriteError(error)) return;
     invalidateWrittenMediaCache();
+    releaseHeldOrder('reading');
     loadReading();
   }
 
@@ -8217,8 +8749,10 @@
     const rows = await fetchWrittenMedia(activeScope);
     const m = rows.find(r => r.id === id);
     if (!m || !canWriteScope(activeScope)) return;
+    holdOrder('reading', renderedCardIds('#reading-grid'));
     const max = m.totalChapters ?? Infinity;
-    const newChapter = Math.max(0, Math.min(max, (m.currentChapter || 0) + delta));
+    const prevChapter = m.currentChapter || 0;
+    const newChapter = Math.max(0, Math.min(max, prevChapter + delta));
     const { error } = await supabase.from('written_media').update({
       current_chapter: newChapter,
       chapter_synced_from_anime: false,
@@ -8227,14 +8761,18 @@
     if (checkWriteError(error)) return;
     invalidateWrittenMediaCache();
     loadReading();
+    if (reachedTrialLimit(m, prevChapter, newChapter)) openTrialDecisionModal('media', id);
   }
 
   async function setPage(id, page) {
     const rows = await fetchWrittenMedia(activeScope);
     const m = rows.find(r => r.id === id);
     if (!m || !canWriteScope(activeScope)) return;
+    holdOrder('reading', renderedCardIds('#reading-grid'));
     const max = m.totalPages ?? Infinity;
+    const prevPage = m.currentPage || 0;
     const newPage = Math.max(0, Math.min(max, page));
+    if (newPage !== page && Number.isFinite(max) && page > max) showToast(`Current page adjusted to ${newPage} (the book's total)`);
     const { error } = await supabase.from('written_media').update({
       current_page: newPage,
       last_updated: new Date().toISOString().slice(0, 10),
@@ -8242,6 +8780,7 @@
     if (checkWriteError(error)) return;
     invalidateWrittenMediaCache();
     loadReading();
+    if (reachedTrialLimit(m, prevPage, newPage)) openTrialDecisionModal('media', id);
   }
 
   // Total pages is editable (unlike total chapters/episodes elsewhere) since
@@ -8253,11 +8792,20 @@
     if (!m || !canWriteScope(activeScope)) return;
     if (!total || total < 1) return;
     const update = { total_pages: total, last_updated: new Date().toISOString().slice(0, 10) };
-    if ((m.currentPage || 0) > total) update.current_page = total;
+    if ((m.currentPage || 0) > total) {
+      update.current_page = total;
+      showToast(`Current page adjusted to ${total} to fit the new total`);
+    }
+    // A trial's limit has to stay short of the total or its decision popup
+    // could never fire (limit 50 on a book edited down to 30 pages).
+    if (m.listStatus === 'trial' && m.trialLimit != null && m.trialLimit >= total) {
+      update.trial_limit = Math.max(1, total - 1);
+    }
     const { error } = await supabase.from('written_media').update(update).eq('id', id);
     if (checkWriteError(error)) return;
     invalidateWrittenMediaCache();
     loadReading();
+    if (update.trial_limit != null && (update.current_page ?? m.currentPage ?? 0) >= update.trial_limit) openTrialDecisionModal('media', id);
   }
 
   // A manga/manhwa that's still being published (or on hiatus) has no real
@@ -8281,6 +8829,7 @@
       current_volume: m.totalVolumes ?? m.currentVolume,
       chapter_synced_from_anime: false,
       list_status: 'completed',
+      ...clearTrialLimit(m),
       pinned: false,
       last_updated: new Date().toISOString().slice(0, 10),
     }).eq('id', id);
@@ -8364,7 +8913,9 @@
     const match = await findExistingShow(title, scope);
     if (match) {
       const statusLabel = match.listStatus === 'watching' ? 'Watching'
-        : match.listStatus === 'watchlist' ? 'the Watchlist' : 'your rated/finished list';
+        : match.listStatus === 'watchlist' ? 'the Watchlist'
+        : match.listStatus === 'on_hold' ? 'On Hold'
+        : match.listStatus === 'trial' ? 'Watching, as a trial' : 'your rated/finished list';
       warningEl.textContent = `Already in ${scope}'s list (in ${statusLabel}) — adding again will be blocked.`;
       warningEl.style.display = '';
     } else {
@@ -8424,7 +8975,12 @@
   function toggleAddShowFields() {
     const category = getAddShowCategory();
     const isMovie = category === 'movie';
-    const wantToWatch = document.getElementById('add-show-movie-status').value === 'watchlist';
+    // A trial only makes sense for something with episodes to try first.
+    const statusSelect = document.getElementById('add-show-movie-status');
+    document.getElementById('add-show-status-trial').hidden = isMovie;
+    if (isMovie && statusSelect.value === 'trial') statusSelect.value = 'watched';
+    const wantToWatch = statusSelect.value === 'watchlist';
+    document.getElementById('add-show-trial-field').style.display = statusSelect.value === 'trial' ? '' : 'none';
     document.getElementById('add-show-episode-fields').style.display = isMovie ? 'none' : '';
     document.getElementById('add-show-movie-status-field').style.display = '';
     document.getElementById('add-show-movie-status-active').textContent = isMovie ? 'Watched' : 'Watching';
@@ -8524,6 +9080,13 @@
       row.current_episode = Math.min(currentEpisode, totalEpisodes);
       row.season_episode = row.current_episode;
       row.list_status = wantToWatch ? 'watchlist' : 'watching';
+      if (document.getElementById('add-show-movie-status').value === 'trial') {
+        const n = parseInt(document.getElementById('add-show-trial-length').value, 10) || 3;
+        const limit = trialLimitFor('show', { currentEpisode: row.current_episode, totalEpisodes }, n);
+        if (limit == null) { errorEl.textContent = 'Too short for a trial — add it as watching instead.'; errorEl.style.display = ''; return; }
+        row.list_status = 'trial';
+        row.trial_limit = limit;
+      }
       if (category === 'western') {
         const runtime = parseInt(document.getElementById('add-show-runtime').value, 10);
         if (runtime) row.runtime_minutes = runtime;
@@ -8559,6 +9122,8 @@
     document.getElementById('add-reading-total-chapters').value = '';
     document.getElementById('add-reading-current-chapter').value = '0';
     document.getElementById('add-reading-image-url').value = '';
+    document.getElementById('add-reading-trial').checked = false;
+    document.getElementById('add-reading-trial-field').style.display = 'none';
     document.getElementById('add-reading-error').style.display = 'none';
     document.getElementById('add-reading-cover-candidates').innerHTML = '';
     document.getElementById('add-reading-cover-status').style.display = 'none';
@@ -8577,7 +9142,21 @@
   }
 
   document.getElementById('btn-add-reading').addEventListener('click', () => { addDropdownEl.style.display = 'none'; openAddReadingModal(); });
-  document.getElementById('add-reading-category').addEventListener('change', () => { toggleAddReadingFields(); checkAddReadingDuplicate(); });
+  document.getElementById('add-reading-category').addEventListener('change', () => { toggleAddReadingFields(); checkAddReadingDuplicate(); syncAddReadingTrialField(); });
+  function syncAddReadingTrialField() {
+    const on = document.getElementById('add-reading-trial').checked;
+    const isBook = document.getElementById('add-reading-category').value === 'book';
+    document.getElementById('add-reading-trial-field').style.display = on ? '' : 'none';
+    document.getElementById('add-reading-trial-label').textContent = `Trial length (${isBook ? 'pages' : 'chapters'})`;
+    if (on) {
+      document.getElementById('add-reading-trial-length').value = defaultTrialLimit({
+        category: document.getElementById('add-reading-category').value,
+        totalPages: parseInt(document.getElementById('add-reading-total-pages').value, 10) || null,
+      });
+    }
+  }
+  document.getElementById('add-reading-trial').addEventListener('change', syncAddReadingTrialField);
+  document.getElementById('add-reading-total-pages').addEventListener('change', () => { if (document.getElementById('add-reading-trial').checked) syncAddReadingTrialField(); });
   document.getElementById('add-reading-find-cover').addEventListener('click', findCoverForReading);
   document.getElementById('add-reading-title').addEventListener('blur', checkAddReadingDuplicate);
   document.getElementById('add-reading-scope').addEventListener('change', checkAddReadingDuplicate);
@@ -8623,6 +9202,16 @@
       if (!totalChapters) { errorEl.textContent = 'Total chapters is required.'; errorEl.style.display = ''; return; }
       row.total_chapters = totalChapters;
       row.current_chapter = Math.min(currentChapter, totalChapters);
+    }
+    if (document.getElementById('add-reading-trial').checked) {
+      const n = parseInt(document.getElementById('add-reading-trial-length').value, 10) || defaultTrialLimit({ category, totalPages: row.total_pages });
+      const limit = trialLimitFor('media', {
+        category, currentPage: row.current_page, totalPages: row.total_pages,
+        currentChapter: row.current_chapter, totalChapters: row.total_chapters,
+      }, n);
+      if (limit == null) { errorEl.textContent = 'Too short for a trial — add it as reading instead.'; errorEl.style.display = ''; return; }
+      row.list_status = 'trial';
+      row.trial_limit = limit;
     }
 
     const submitBtn = document.getElementById('add-reading-submit');
@@ -8809,6 +9398,7 @@
 
   function activateSubtab(tab) {
     currentTab = tab;
+    releaseHeldOrder();
     updateHeaderForTab(tab);
     document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     document.getElementById('view-watching').style.display = tab === 'watching' ? '' : 'none';
@@ -8926,6 +9516,7 @@
   function setActiveScope(scope) {
     if (scope === activeScope) return;
     activeScope = scope;
+    releaseHeldOrder();
     document.getElementById('scope-toggle').value = scope;
     invalidateShowsCache();
     invalidateWrittenMediaCache();
@@ -9809,6 +10400,11 @@
     const runtimeFor = s => s.runtimeMinutes || (s.category === 'anime' || !s.category ? 20 : 20);
     activeWatching.forEach(s => { episodesWatched += s.currentEpisode; minutesWatched += s.currentEpisode * runtimeFor(s); });
     completedWatching.forEach(s => { episodesWatched += s.totalEpisodes; minutesWatched += s.totalEpisodes * runtimeFor(s); });
+    // Parked (on hold) and trial shows still count what was actually watched
+    // -- putting something on hold shouldn't erase its episodes/hours. Rows
+    // already counted via the tier pool below are skipped to avoid double counting.
+    rows.filter(s => (s.listStatus === 'on_hold' || s.listStatus === 'trial') && s.category !== 'movie' && !s.inTierPool)
+      .forEach(s => { episodesWatched += s.currentEpisode || 0; minutesWatched += (s.currentEpisode || 0) * runtimeFor(s); });
     watchedOnly.filter(s => !seen.has(s.id)).forEach(s => {
       if (s.category === 'movie') {
         episodesWatched += 1;
@@ -9819,25 +10415,58 @@
       }
     });
 
-    const categoryCounts = { anime: 0, western: 0, movie: 0 };
-    allWatched.forEach(s => { categoryCounts[s.category ?? 'anime']++; });
+    // Category/genre/studio bars keep "in progress" and "completed" apart
+    // (see splitBarRows) -- they used to be lumped together, which read as
+    // if everything counted had been finished.
+    const countBy = (items, keysOf) => {
+      const out = {};
+      items.forEach(it => keysOf(it).forEach(k => { out[k] = (out[k] || 0) + 1; }));
+      return out;
+    };
+    const categoryLabel = { anime: 'Anime', western: 'Western', movie: 'Movies' };
+    const showCategoryKeys = s => [categoryLabel[s.category ?? 'anime']];
+    const categoryInProgress = countBy(activeWatching, showCategoryKeys);
+    const categoryCompleted = countBy(allWatched, showCategoryKeys);
 
     // Genre/studio breakdown draws from every show carrying that data —
     // `watching` plus any watched-only entry with a backfilled genres/studio.
-    const genreCounts = {};
-    const studioCounts = {};
-    const genreStudioPool = [...activeWatching, ...completedWatching, ...watchedOnly.filter(s => !seen.has(s.id))];
-    genreStudioPool.forEach(s => {
-      (s.genres || []).forEach(g => { genreCounts[g] = (genreCounts[g] || 0) + 1; });
-      if (s.studio) studioCounts[s.studio] = (studioCounts[s.studio] || 0) + 1;
-    });
+    const completedPool = [...completedWatching, ...watchedOnly.filter(s => !seen.has(s.id))];
+    const genreStudioPool = [...activeWatching, ...completedPool];
+    const genreInProgress = countBy(activeWatching, s => s.genres || []);
+    const genreCompleted = countBy(completedPool, s => s.genres || []);
+    const studioInProgress = countBy(activeWatching, s => s.studio ? [s.studio] : []);
+    const studioCompleted = countBy(completedPool, s => s.studio ? [s.studio] : []);
+    const hasKeys = (...maps) => maps.some(m => Object.keys(m).length);
+
+    // Top-N rows where each bar is completed (solid) + in-progress (lighter).
+    // Ranked by combined total; zero-count labels are skipped.
+    function splitBarRows(inProgress, completed, max = 8) {
+      const labels = [...new Set([...Object.keys(inProgress), ...Object.keys(completed)])];
+      const entries = labels
+        .map(l => ({ label: l, done: completed[l] || 0, prog: inProgress[l] || 0 }))
+        .filter(e => e.done + e.prog > 0)
+        .sort((a, b) => (b.done + b.prog) - (a.done + a.prog))
+        .slice(0, max);
+      const top = Math.max(1, ...entries.map(e => e.done + e.prog));
+      return `<div class="bar-legend"><span><i></i>completed</span><span><i class="in-progress"></i>in progress</span></div>` +
+        entries.map(e => `
+        <div class="bar-row" title="${e.done} completed, ${e.prog} in progress">
+          <span class="bar-row-label">${escapeHTML(e.label)}</span>
+          <div class="bar-row-track split">
+            <div class="bar-row-fill" style="width:${(e.done / top) * 100}%"></div>
+            <div class="bar-row-fill in-progress" style="width:${(e.prog / top) * 100}%"></div>
+          </div>
+          <span class="bar-row-count split">${e.done}${e.prog ? ` +${e.prog}` : ''}</span>
+        </div>
+      `).join('');
+    }
 
     function barRows(counts, max = 8) {
       const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, max);
       const top = entries[0]?.[1] || 1;
       return entries.map(([label, count]) => `
         <div class="bar-row">
-          <span class="bar-row-label">${label}</span>
+          <span class="bar-row-label">${escapeHTML(label)}</span>
           <div class="bar-row-track"><div class="bar-row-fill" style="width:${(count / top) * 100}%"></div></div>
           <span class="bar-row-count">${count}</span>
         </div>
@@ -9883,18 +10512,24 @@
       if (m.category === 'book') pagesRead += m.currentPage || 0;
       else chaptersRead += m.currentChapter || 0;
     });
+    // Same for parked/trial reads: progress made still counts.
+    mediaRows.filter(m => m.listStatus === 'on_hold' || m.listStatus === 'trial').forEach(m => {
+      if (m.category === 'book') pagesRead += m.currentPage || 0;
+      else chaptersRead += m.currentChapter || 0;
+    });
     mediaCompleted.forEach(m => {
       if (m.category === 'book') pagesRead += m.totalPages || m.currentPage || 0;
       else chaptersRead += m.totalChapters || m.currentChapter || 0;
     });
 
-    const mediaCategoryCounts = { book: 0, manga: 0, manhwa: 0, webnovel: 0 };
-    [...mediaReading, ...mediaCompleted].forEach(m => { mediaCategoryCounts[m.category] = (mediaCategoryCounts[m.category] || 0) + 1; });
-
-    const mediaGenreCounts = {};
-    [...mediaReading, ...mediaCompleted, ...mediaToRead].forEach(m => {
-      (m.genres || []).forEach(g => { mediaGenreCounts[g] = (mediaGenreCounts[g] || 0) + 1; });
-    });
+    // Same in-progress / completed split as the Watching panel; the to-read
+    // list is deliberately left out of genres (nothing there has been read).
+    const mediaCategoryLabel = { book: 'Book', manga: 'Manga', manhwa: 'Manhwa', webnovel: 'Webnovel' };
+    const mediaCategoryKeys = m => [mediaCategoryLabel[m.category] || m.category];
+    const mediaCategoryInProgress = countBy(mediaReading, mediaCategoryKeys);
+    const mediaCategoryCompleted = countBy(mediaCompleted, mediaCategoryKeys);
+    const mediaGenreInProgress = countBy(mediaReading, m => m.genres || []);
+    const mediaGenreCompleted = countBy(mediaCompleted, m => m.genres || []);
 
     const ratedMedia = mediaRows.filter(m => m.rating != null);
 
@@ -9909,6 +10544,8 @@
           <div class="stat-tile"><div class="stat-tile-value">${activeWatching.length}</div><div class="stat-tile-label">Watching</div></div>
           <div class="stat-tile"><div class="stat-tile-value">${allWatched.length}</div><div class="stat-tile-label">Completed</div></div>
           <div class="stat-tile"><div class="stat-tile-value">${watchlist.length}</div><div class="stat-tile-label">Watchlist</div></div>
+          <div class="stat-tile"><div class="stat-tile-value">${rows.filter(s => s.listStatus === 'on_hold').length}</div><div class="stat-tile-label">On Hold</div></div>
+          <div class="stat-tile"><div class="stat-tile-value">${rows.filter(s => s.listStatus === 'trial').length}</div><div class="stat-tile-label">Trial</div></div>
           <div class="stat-tile"><div class="stat-tile-value">${episodesWatched}</div><div class="stat-tile-label">Episodes Watched</div></div>
           <div class="stat-tile"><div class="stat-tile-value">${hours}</div><div class="stat-tile-label">Hours Watched</div></div>
         </div>
@@ -9917,13 +10554,13 @@
         </p>
 
         <div class="stats-section-title">Category split</div>
-        ${barRows({ Anime: categoryCounts.anime, Western: categoryCounts.western, Movies: categoryCounts.movie })}
+        ${splitBarRows(categoryInProgress, categoryCompleted)}
 
         <div class="stats-section-title">Top genres</div>
-        ${Object.keys(genreCounts).length ? barRows(genreCounts) : '<p style="font-size:0.65rem; color:var(--muted)">No genre data yet.</p>'}
+        ${hasKeys(genreInProgress, genreCompleted) ? splitBarRows(genreInProgress, genreCompleted) : '<p style="font-size:0.65rem; color:var(--muted)">No genre data yet.</p>'}
 
         <div class="stats-section-title">Top studios</div>
-        ${Object.keys(studioCounts).length ? barRows(studioCounts) : '<p style="font-size:0.65rem; color:var(--muted)">No studio data yet.</p>'}
+        ${hasKeys(studioInProgress, studioCompleted) ? splitBarRows(studioInProgress, studioCompleted) : '<p style="font-size:0.65rem; color:var(--muted)">No studio data yet.</p>'}
 
         <p style="font-size:0.6rem; color:var(--muted); margin-top:1rem;">
           Genre/studio breakdown is based on the ${genreStudioPool.filter(s => (s.genres && s.genres.length) || s.studio).length} shows tracked with genre/studio metadata — any entry still missing that data isn't counted here.
@@ -9938,15 +10575,17 @@
           <div class="stat-tile"><div class="stat-tile-value">${mediaReading.length}</div><div class="stat-tile-label">Reading</div></div>
           <div class="stat-tile"><div class="stat-tile-value">${mediaCompleted.length}</div><div class="stat-tile-label">Completed</div></div>
           <div class="stat-tile"><div class="stat-tile-value">${mediaToRead.length}</div><div class="stat-tile-label">To Read</div></div>
+          <div class="stat-tile"><div class="stat-tile-value">${mediaRows.filter(m => m.listStatus === 'on_hold').length}</div><div class="stat-tile-label">On Hold</div></div>
+          <div class="stat-tile"><div class="stat-tile-value">${mediaRows.filter(m => m.listStatus === 'trial').length}</div><div class="stat-tile-label">Trial</div></div>
           <div class="stat-tile"><div class="stat-tile-value">${chaptersRead}</div><div class="stat-tile-label">Chapters Read</div></div>
           <div class="stat-tile"><div class="stat-tile-value">${pagesRead}</div><div class="stat-tile-label">Pages Read</div></div>
         </div>
 
         <div class="stats-section-title">Category split</div>
-        ${barRows({ Book: mediaCategoryCounts.book, Manga: mediaCategoryCounts.manga, Manhwa: mediaCategoryCounts.manhwa, Webnovel: mediaCategoryCounts.webnovel })}
+        ${splitBarRows(mediaCategoryInProgress, mediaCategoryCompleted)}
 
         <div class="stats-section-title">Top genres</div>
-        ${Object.keys(mediaGenreCounts).length ? barRows(mediaGenreCounts) : '<p style="font-size:0.65rem; color:var(--muted)">No genre data yet.</p>'}
+        ${hasKeys(mediaGenreInProgress, mediaGenreCompleted) ? splitBarRows(mediaGenreInProgress, mediaGenreCompleted) : '<p style="font-size:0.65rem; color:var(--muted)">No genre data yet.</p>'}
 
         <div class="stats-section-title">Rating distribution</div>
         ${ratedMedia.length ? ratingHistogramRows(ratedMedia) : '<p style="font-size:0.65rem; color:var(--muted)">No ratings yet.</p>'}
@@ -9992,11 +10631,24 @@
   async function startRecommendationItemNow(item, category, scope) {
     if (!canWriteScope(scope)) return false;
     const isShowsCategory = category === 'anime' || category === 'western' || category === 'movie';
+    // Everything but a movie can be tried first -- ask how to start.
+    let trialLimit = null;
+    if (category !== 'movie') {
+      const mode = await askStartMode({
+        title: item.title,
+        unit: category === 'book' ? 'pages' : isShowsCategory ? 'episodes' : 'chapters',
+        defaultN: defaultTrialLimit({ category }),
+      });
+      if (!mode) return false;
+      if (mode.trial) trialLimit = Math.max(1, mode.n ?? defaultTrialLimit({ category }));
+    }
+    const status = trialLimit != null ? 'trial' : null;
     if (isShowsCategory) {
       const { error } = await supabase.from('shows').insert({
         id: `rec-${externalIdFor(item)}-${Date.now()}`, title: item.title, category, scope,
         poster_url: item.coverUrl, studio: item.studio, genres: item.genres,
-        list_status: 'watching', current_episode: 0, season_episode: 0, current_season: 1, in_tier_pool: false,
+        list_status: status || 'watching', ...(trialLimit != null ? { trial_limit: trialLimit } : {}),
+        current_episode: 0, season_episode: 0, current_season: 1, in_tier_pool: false,
         last_updated: new Date().toISOString().slice(0, 10),
       });
       if (checkWriteError(error)) return false;
@@ -10007,13 +10659,13 @@
       const progressField = category === 'book' ? { current_page: 0 } : { current_chapter: 0 };
       const { error } = await supabase.from('written_media').insert({
         title: item.title, category, scope, cover_url: item.coverUrl, genres: item.genres, author: item.author,
-        list_status: 'reading', ...progressField,
+        list_status: status || 'reading', ...(trialLimit != null ? { trial_limit: trialLimit } : {}), ...progressField,
         last_updated: new Date().toISOString().slice(0, 10),
       });
       if (checkWriteError(error)) return false;
       invalidateWrittenMediaCache();
     }
-    showToast(`Started "${item.title}"`);
+    showToast(trialLimit != null ? `Started "${item.title}" as a trial` : `Started "${item.title}"`);
     return true;
   }
 
