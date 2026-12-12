@@ -1883,6 +1883,39 @@
     color: var(--text);
   }
 
+  /* Card "⋯" button and its action sheet. */
+  .progress-controls .btn.card-menu-btn {
+    margin-left: auto;
+    min-width: 2.4rem;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.9rem;
+    line-height: 1;
+    letter-spacing: 0.1em;
+  }
+  .menu-actions { display: flex; flex-direction: column; gap: 0.5rem; }
+  .menu-actions .btn { width: 100%; margin: 0; padding: 0.7rem 0.9rem; text-align: center; }
+  .on-hold-open-btn { margin-left: auto; }
+
+  /* On laptop/desktop widths the on-hold list slides in from the right as a
+     side panel instead of a centered popup (phones keep the popup). */
+  @media (min-width: 1100px) {
+    #on-hold-modal { justify-content: flex-end; align-items: stretch; }
+    #on-hold-modal .modal {
+      width: 420px;
+      max-width: 90vw;
+      height: 100vh;
+      max-height: 100vh;
+      border-radius: 0;
+      border-width: 0 0 0 1px;
+      overflow-y: auto;
+      animation: on-hold-slide-in 0.18s ease-out;
+    }
+    #on-hold-list { max-height: none; overflow: visible; }
+  }
+  @keyframes on-hold-slide-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #on-hold-modal .modal { animation: none; } }
+  #on-hold-list { display: flex; flex-direction: column; gap: 0.75rem; max-height: 70vh; overflow-y: auto; }
+
   .trial-badge {
     font-size: 0.55rem;
     letter-spacing: 0.15em;
@@ -2009,6 +2042,7 @@
       </select>
       <select class="sf-select" id="watching-genre"><option value="">Genre: All</option></select>
       <select class="sf-select" id="watching-studio"><option value="">Studio: All</option></select>
+      <button class="btn on-hold-open-btn" id="on-hold-open" data-kind="show" style="display:none"></button>
     </div>
     <div id="grid"></div>
     <div id="empty">No shows in progress — tell Claude to add one.</div>
@@ -2037,9 +2071,6 @@
       <select class="sf-select" id="completed-studio"><option value="">Studio: All</option></select>
     </div>
     <div id="completed"></div>
-
-    <div class="section-divider" id="on-hold-divider" style="display:none"><span>on hold</span></div>
-    <div id="on-hold"></div>
   </div>
 
   <div id="view-movie-watchlist" style="display:none">
@@ -2128,6 +2159,7 @@
         <option value="alpha">Sort: A–Z</option>
       </select>
       <select class="sf-select" id="reading-genre"><option value="">Genre: All</option></select>
+      <button class="btn on-hold-open-btn" id="reading-on-hold-open" data-kind="media" style="display:none"></button>
     </div>
 
     <div id="reading-grid"></div>
@@ -2135,9 +2167,6 @@
 
     <div class="section-divider" id="reading-completed-divider" style="display:none"><span>completed</span></div>
     <div id="reading-completed"></div>
-
-    <div class="section-divider" id="reading-on-hold-divider" style="display:none"><span>on hold</span></div>
-    <div id="reading-on-hold"></div>
 
     <div class="section-divider"><span>to read</span></div>
     <div class="tag-filter-bar" id="to-read-tag-filter"></div>
@@ -2476,6 +2505,23 @@
       <button class="btn" id="start-modal-trial">Start as trial</button>
       <button class="btn btn-primary" id="start-modal-go">Start</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="card-menu-modal">
+  <div class="modal" style="position:relative">
+    <button class="modal-x-close" id="card-menu-x" aria-label="Close">&times;</button>
+    <h2 id="card-menu-title">Actions</h2>
+    <p class="form-hint" id="card-menu-hint" style="margin-bottom:1rem"></p>
+    <div class="menu-actions" id="card-menu-actions"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="on-hold-modal">
+  <div class="modal modal-wide" style="position:relative">
+    <button class="modal-x-close" id="on-hold-x" aria-label="Close">&times;</button>
+    <h2 id="on-hold-title">On hold</h2>
+    <div id="on-hold-list"></div>
   </div>
 </div>
 
@@ -3254,15 +3300,28 @@
     return ok;
   }
 
-  // Shared "on hold" section renderer (Watching and Reading tabs). Cards show
-  // where you left off plus Resume / Remove.
-  function renderOnHoldSection(kind, items, containerId, dividerId) {
-    const el = document.getElementById(containerId);
-    const divider = document.getElementById(dividerId);
+  // On-hold list: lives in a popup opened from a button at the top of the
+  // Watching/Reading tabs (it used to be a section at the very bottom of the
+  // page, which was easy to forget about). Cards show where you left off plus
+  // Resume / Remove.
+  const onHoldItems = { show: [], media: [] };
+  let onHoldModalKind = null;
+
+  function setOnHoldItems(kind, items) {
+    onHoldItems[kind] = items;
+    const btn = document.getElementById(kind === 'show' ? 'on-hold-open' : 'reading-on-hold-open');
+    btn.style.display = items.length ? '' : 'none';
+    btn.textContent = `On hold · ${items.length}`;
+    if (onHoldModalKind === kind) {
+      if (items.length) renderOnHoldList(kind); else closeOnHoldModal();
+    }
+  }
+
+  function renderOnHoldList(kind) {
+    const el = document.getElementById('on-hold-list');
     el.innerHTML = '';
-    divider.style.display = items.length ? '' : 'none';
     const writable = canWriteScope(activeScope);
-    [...items].sort((a, b) => (b.lastUpdated || '').localeCompare(a.lastUpdated || '')).forEach(item => {
+    [...onHoldItems[kind]].sort((a, b) => (b.lastUpdated || '').localeCompare(a.lastUpdated || '')).forEach(item => {
       const card = document.createElement('div');
       card.className = 'card';
       const art = kind === 'show' ? item.posterUrl : item.coverUrl;
@@ -3274,7 +3333,7 @@
         <div class="card-body">
           <div class="card-top">
             <div class="card-title">${escapeHTML(item.title)}</div>
-            <div class="card-right"><span class="card-meta">on hold</span><span class="card-pct">${escapeHTML(progressSummary(kind, item))}</span></div>
+            <div class="card-right"><span class="card-pct">${escapeHTML(progressSummary(kind, item))}</span></div>
           </div>
           <div class="card-stats"><span class="stat">${timeAgo(item.lastUpdated)}</span></div>
           ${writable ? `<div class="progress-controls">
@@ -3286,6 +3345,60 @@
       el.appendChild(card);
     });
   }
+
+  function openOnHoldModal(kind) {
+    if (!onHoldItems[kind].length) return;
+    onHoldModalKind = kind;
+    document.getElementById('on-hold-title').textContent = kind === 'show' ? 'On hold — shows' : 'On hold — reading';
+    renderOnHoldList(kind);
+    document.getElementById('on-hold-modal').classList.add('open');
+  }
+  function closeOnHoldModal() {
+    document.getElementById('on-hold-modal').classList.remove('open');
+    onHoldModalKind = null;
+  }
+  document.querySelectorAll('.on-hold-open-btn').forEach(b => b.addEventListener('click', () => openOnHoldModal(b.dataset.kind)));
+  document.getElementById('on-hold-x').addEventListener('click', closeOnHoldModal);
+  document.getElementById('on-hold-modal').addEventListener('click', e => { if (e.target === e.currentTarget) closeOnHoldModal(); });
+
+  // ── Card "⋯" menu ──
+  // Cards used to carry up to six buttons (step, Mark Finished, Hold, Move
+  // back, Decide now, Remove), which crowded phone screens and wrapped into
+  // uneven sizes. Now a card shows its stepper plus one "⋯" that opens this
+  // sheet; the actions keep their existing classes so the shared click
+  // handlers still do the work.
+  function cardMenuButtonHTML(kind, item) {
+    if (!canWriteScope(activeScope)) return '';
+    return `<button class="btn card-menu-btn" data-menu="${kind}" data-id="${item.id}" aria-label="More actions for ${escapeHTML(item.title)}" title="More actions">⋯</button>`;
+  }
+
+  async function openCardMenu(kind, id) {
+    const item = (await LIFECYCLE[kind].fetch()).find(r => r.id === id);
+    if (!item || !canWriteScope(activeScope)) return;
+    const finishable = kind === 'show' ? !EVERGREEN_SHOW_IDS.has(item.id) : !isOngoingSeries(item);
+    const title = escapeHTML(item.title);
+    const actions = [
+      finishable ? (kind === 'show'
+        ? `<button class="btn mark-finished-btn" data-id="${item.id}">Mark finished</button>`
+        : `<button class="btn mark-finished-btn" data-media-id="${item.id}">Mark finished</button>`) : '',
+      `<button class="btn hold-btn" data-lifecycle="${kind}" data-id="${item.id}">Put on hold</button>`,
+      `<button class="btn move-back-btn" data-lifecycle="${kind}" data-id="${item.id}">Move back to ${LIFECYCLE[kind].listName}</button>`,
+      kind === 'show'
+        ? `<button class="btn watching-remove-btn" data-id="${item.id}" data-title="${title}">Remove</button>`
+        : `<button class="btn reading-remove-btn" data-id="${item.id}" data-title="${title}">Remove</button>`,
+    ];
+    document.getElementById('card-menu-title').textContent = item.title;
+    document.getElementById('card-menu-hint').textContent = `At ${progressSummary(kind, item)}`;
+    document.getElementById('card-menu-actions').innerHTML = actions.join('');
+    document.getElementById('card-menu-modal').classList.add('open');
+  }
+  function closeCardMenu() { document.getElementById('card-menu-modal').classList.remove('open'); }
+  document.getElementById('card-menu-x').addEventListener('click', closeCardMenu);
+  document.getElementById('card-menu-modal').addEventListener('click', e => {
+    // Backdrop or any action closes the sheet; the action itself is handled by
+    // the shared delegated click handler on <body>.
+    if (e.target === e.currentTarget || e.target.closest('.menu-actions .btn')) closeCardMenu();
+  });
 
   // ── Start (optionally as a trial) ──
   // A trial is "try the first few, then decide": list_status 'trial' plus
@@ -3476,6 +3589,8 @@
     if (e.key !== 'Escape') return;
     if (trialModalState) closeTrialModal();
     if (startModalState) closeStartModal();
+    closeCardMenu();
+    closeOnHoldModal();
   });
 
   // Buttons shared by every active Watching/Reading card.
@@ -3503,6 +3618,8 @@
   }
 
   document.body.addEventListener('click', e => {
+    const menuBtn = e.target.closest('.card-menu-btn');
+    if (menuBtn) { openCardMenu(menuBtn.dataset.menu, menuBtn.dataset.id); return; }
     const lifecycleBtn = e.target.closest('.move-back-btn, .hold-btn, .resume-btn, .decide-btn');
     if (lifecycleBtn) {
       const { lifecycle: kind, id } = lifecycleBtn.dataset;
@@ -7593,10 +7710,8 @@
             <button class="btn progress-step" data-id="${show.id}" data-delta="-1">−</button>
             <span class="progress-value">${show.currentEpisode}/${show.totalEpisodes}</span>
             <button class="btn progress-step" data-id="${show.id}" data-delta="1">+</button>
-            ${EVERGREEN_SHOW_IDS.has(show.id) ? '' : `<button class="btn mark-finished-btn" data-id="${show.id}">Mark Finished</button>`}
             ${decideNowButtonHTML('show', show)}
-            ${lifecycleButtonsHTML('show', show.id)}
-            <button class="btn watching-remove-btn" data-id="${show.id}" data-title="${escapeHTML(show.title)}">Remove</button>
+            ${cardMenuButtonHTML('show', show)}
           </div>` : '';
         card.className = 'card' + (isPinned ? ' pinned' : '');
         card.innerHTML = `
@@ -7676,7 +7791,7 @@
       });
     }
 
-    renderOnHoldSection('show', rows.filter(s => s.listStatus === 'on_hold' && s.category !== 'movie'), 'on-hold', 'on-hold-divider');
+    setOnHoldItems('show', rows.filter(s => s.listStatus === 'on_hold' && s.category !== 'movie'));
     renderWatchlist(filteredWatchlist);
   }
 
@@ -8629,19 +8744,15 @@
                    <span class="progress-value">/</span>
                    <input type="number" class="total-pages-input" data-id="${m.id}" min="1" value="${m.totalPages || ''}" placeholder="?" title="Total pages — editable since different print editions vary">
                    <span class="progress-value">p</span>
-                   <button class="btn mark-finished-btn" data-media-id="${m.id}">Mark Finished</button>
                    ${decideNowButtonHTML('media', m)}
-                   ${lifecycleButtonsHTML('media', m.id)}
-                   <button class="btn reading-remove-btn" data-id="${m.id}" data-title="${escapeHTML(m.title)}">Remove</button>
+                   ${cardMenuButtonHTML('media', m)}
                  </div>`
               : `<div class="progress-controls">
                    <button class="btn chapter-step" data-id="${m.id}" data-delta="-1">−</button>
                    <span class="progress-value">${m.totalVolumes ? `Vol ${m.currentVolume || 0}/${m.totalVolumes} · ` : ''}Ch ${m.currentChapter || 0}${m.totalChapters ? '/' + m.totalChapters : ''}</span>
                    <button class="btn chapter-step" data-id="${m.id}" data-delta="1">+</button>
-                   ${isOngoingSeries(m) ? '' : `<button class="btn mark-finished-btn" data-media-id="${m.id}">Mark Finished</button>`}
                    ${decideNowButtonHTML('media', m)}
-                   ${lifecycleButtonsHTML('media', m.id)}
-                   <button class="btn reading-remove-btn" data-id="${m.id}" data-title="${escapeHTML(m.title)}">Remove</button>
+                   ${cardMenuButtonHTML('media', m)}
                  </div>`)
           : '';
         const animeSyncBadge = m.chapterSyncedFromAnime
@@ -8710,7 +8821,7 @@
       });
     }
 
-    renderOnHoldSection('media', rows.filter(m => m.listStatus === 'on_hold'), 'reading-on-hold', 'reading-on-hold-divider');
+    setOnHoldItems('media', rows.filter(m => m.listStatus === 'on_hold'));
 
     document.getElementById('to-read-add').style.display = canWriteScope(activeScope) ? '' : 'none';
     const toReadActiveTags = [...document.querySelectorAll('#to-read-tag-filter .tag-pill.active')].map(btn => btn.dataset.tag);
